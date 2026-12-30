@@ -17,8 +17,14 @@ permissions:
   contents: read
 
 jobs:
+  security:
+    uses: ./.github/workflows/security.yml
+
   prepare:
     name: Check workflows and compute version
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -29,6 +35,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Require a merged PR at the tip of main for automatic releases
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .\.github\scripts\require-merge.ps1
       - name: Lint GitHub Actions
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - name: Compute version from release tags and commits
@@ -38,7 +50,7 @@ jobs:
 
   build:
     name: Windows ${{ matrix.arch }}
-    needs: prepare
+    needs: [prepare, security]
     strategy:
       fail-fast: false
       matrix:
@@ -90,7 +102,7 @@ jobs:
 
   verify:
     name: CI (all checks)
-    needs: [prepare, build]
+    needs: [prepare, security, build]
     if: ${{ !cancelled() }}
     runs-on: windows-2025
     timeout-minutes: 10
@@ -101,7 +113,7 @@ jobs:
       arm64_msi: ${{ steps.verify.outputs.arm64_msi }}
     steps:
       - name: Require both native builds and workflow checks
-        if: needs.prepare.result != 'success' || needs.build.result != 'success'
+        if: needs.prepare.result != 'success' || needs.security.result != 'success' || needs.build.result != 'success'
         run: throw 'A required check failed or was skipped.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,8 +160,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-    outputs:
-      published: ${{ steps.publish.outputs.published }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -201,16 +211,3 @@ jobs:
           fi
           gh release upload "$TAG" "${assets[@]}" --clobber
           gh release edit "$TAG" --draft=false --latest
-          echo 'published=true' >> "$GITHUB_OUTPUT"
-
-  store:
-    name: Microsoft Store
-    needs: [prepare, release]
-    if: needs.release.outputs.published == 'true' && vars.STORE_PRODUCT_ID != ''
-    permissions:
-      contents: read
-      id-token: write
-    uses: ./.github/workflows/store-publish.yml
-    with:
-      tag: v${{ needs.prepare.outputs.version }}
-      submit: ${{ vars.STORE_AUTO_PUBLISH == 'true' }}

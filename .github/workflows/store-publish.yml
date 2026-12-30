@@ -12,20 +12,18 @@ on:
         type: boolean
         default: false
       submit:
-        description: Submit an update to an already live Store listing
+        description: Approve submitting this exact merged release to the Microsoft Store
         type: boolean
         default: false
-  workflow_call:
-    inputs:
-      tag:
-        required: true
+      approved_commit:
+        description: Full 40-character main commit ID (required only for submission)
+        required: false
         type: string
-      submit:
-        required: true
-        type: boolean
 
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 
 concurrency:
   group: store-production
@@ -34,13 +32,23 @@ concurrency:
 jobs:
   package:
     name: Package a published release for Partner Center
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.repository_owner == 'rusty-win-tools' &&
+      (!inputs.submit || (github.actor_id == '12709019' && github.actor == 'atulmgupta' &&
+      github.triggering_actor == 'atulmgupta' && github.run_attempt == '1' && !inputs.check_access))
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Validate owner approval, merged PR, main CI and release before packaging
+        if: inputs.submit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: .\.github\scripts\approve-store.ps1 -Tag $env:TAG
       - name: Verify the release and create one x64 and ARM64 bundle
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,9 +82,15 @@ jobs:
   submit:
     name: Check or submit Microsoft Store update
     needs: package
-    if: github.ref == 'refs/heads/main' && (inputs.submit || inputs.check_access)
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.repository_owner == 'rusty-win-tools' && github.actor_id == '12709019' &&
+      github.actor == 'atulmgupta' && github.triggering_actor == 'atulmgupta' && github.run_attempt == '1' &&
+      inputs.submit != inputs.check_access
     permissions:
+      actions: read
       contents: read
+      pull-requests: read
       id-token: write
     runs-on: windows-2025
     timeout-minutes: 30
@@ -115,6 +129,7 @@ jobs:
       - name: Check the live listing and submit only on request
         env:
           SUBMIT: ${{ inputs.submit }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $bundles = @(Get-ChildItem -LiteralPath submission -Filter *.msixbundle -File)
           if ($bundles.Count -ne 1) { throw 'Expected exactly one Store bundle.' }

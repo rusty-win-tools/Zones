@@ -17,7 +17,7 @@ Sign in to GitHub with access to this repository. Check **Settings > System > Ab
 - **Portable:** Extract the ZIP to a folder and run `Zones.exe`. No setup is required.
 
 The [latest release](https://github.com/rusty-win-tools/Zones/releases/latest) includes standalone executables and checksums.
-To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt` (portable files) or `MSI-SHA256SUMS.txt` (installers).
+To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt`.
 
 ## Plan a meeting
 
@@ -32,6 +32,16 @@ To check a download, compare its `Get-FileHash` result in PowerShell with the en
 ## Data and limits
 
 Valid planner settings and city hours save locally in `%LOCALAPPDATA%\Zones\planner.json`. Appearance is stored alongside it. Exports and clipboard copies happen only on request. The bundled `chrono-tz` IANA database works offline; its version appears in Cities and exports. Dates are supported from 1970 through 2099. Governments may change future rules; update the app to refresh the database. The app does not sync calendars or look up locations online.
+
+## Worksets and offline guide
+
+Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
+saved worksets and the built-in guide. Press Enter to open the first matching page.
+Choose **Build**, add pages in the order you use them, rearrange the steps and
+save a named workset. Reopen it under **Saved** and choose a step to go there.
+Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
+it never automatically runs a command. Up to 24 worksets are stored locally in
+`worksets.txt` alongside appearance settings.
 
 ## Build and test
 

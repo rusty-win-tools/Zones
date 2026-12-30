@@ -20,7 +20,7 @@ identity. That bundle is never uploaded or submitted.
    | `STORE_PUBLISHER` | Package/Identity/Publisher, including `CN=` |
    | `STORE_PUBLISHER_DISPLAY_NAME` | Package/Properties/PublisherDisplayName |
    | `STORE_DISPLAY_NAME` | Reserved app display name |
-   | `STORE_PRODUCT_ID` | 12-character Store ID; enables packaging on new GitHub releases |
+   | `STORE_PRODUCT_ID` | 12-character Store ID used for manual checks and updates |
 
 3. Open **Actions > Microsoft Store > Run workflow** on `main`. Enter the
    published release tag, for example `v1.0.0`. Leave both boxes unchecked.
@@ -42,8 +42,9 @@ The private repository README is not a public privacy policy URL.
 
 ## Later updates
 
-With the five variables above, each new GitHub release builds a **store-bundle**
-Actions artifact. **Packaging alone never sends a submission.** For updates
+GitHub releases, pushes and merges never submit to Microsoft. Run **Microsoft
+Store** manually for the **store-bundle** artifact. Leave the commit field
+empty for packaging and access checks. **Packaging alone never submits.** For updates
 to a live, free listing, the submission job uses GitHub OIDC and the
 [Microsoft Store submission API](https://learn.microsoft.com/windows/uwp/monetize/manage-app-submissions).
 It needs neither a client secret nor a GitHub deployment environment.
@@ -71,15 +72,22 @@ It needs neither a client secret nor a GitHub deployment environment.
    `AZURE_AD_APPLICATION_CLIENT_ID`. Run **Microsoft Store** on `main` with
    the latest stable tag and only **Check Partner Center access** selected.
    This verifies read access and package identity, not write permissions.
-4. Once the first listing is live, try one newer release with only
-   **Submit an update** selected. After it succeeds, set the repository
-   variable `STORE_AUTO_PUBLISH` to `true` for automatic submissions.
-   Unset it or set it to `false` to return to packaging only.
+4. Once the listing is live, have someone other than the author with write
+   access approve the final PR revision before merging it into `main`. Wait
+   for **Windows CI and release** to succeed. Review the latest stable release.
+   Its tag must point to the exact merge commit still at the tip of `main`.
+   Direct pushes, older tags and reruns cannot authorize a submission.
+5. Only **@atulmgupta** can approve a submission. If the legacy workflow
+   was disabled, enable **Microsoft Store** only after these checks are on
+   `main`. Start a **new** Microsoft
+   Store run on `main`, enter the release tag and the full 40-character
+   commit ID, select **Approve submitting** and leave **Check Partner Center
+   access** off. A new approval is required for every submission attempt.
 
 The job updates the single MSIX bundle in a copy of the published listing.
 It skips equal or older versions and never deletes or takes over a pending
 submission. If a draft or certification blocks an update, resolve it first
-and rerun **Microsoft Store** with the latest release. Microsoft still
+and start a new **Microsoft Store** run with the latest release. Microsoft still
 certifies each submission before publishing it.
 
 ## Versioning

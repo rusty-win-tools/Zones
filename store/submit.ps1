@@ -8,6 +8,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+if ($Submit) {
+    & "$PSScriptRoot\..\.github\scripts\approve-store.ps1" -Tag "v$Version"
+}
 $file = Get-Item -LiteralPath $Bundle
 $zip = [IO.Compression.ZipFile]::OpenRead($file.FullName)
 try {
@@ -67,7 +70,7 @@ if ($app.pendingApplicationSubmission -or $publishedId -notmatch '^\d+$') {
 $live = Invoke-Store GET "/submissions/$publishedId"
 if ($live.id -ne $publishedId -or $live.status -ne 'Published' -or $live.visibility -ne 'Public' -or
     $live.targetPublishMode -ne 'Immediate' -or $live.packageDeliveryOptions.packageRollout.isPackageRollout) {
-    throw 'Automatic updates require a published, public listing with immediate publication and no gradual rollout.'
+    throw 'Approved updates require a published, public listing with immediate publication and no gradual rollout.'
 }
 $current = Get-BundleVersion $live
 if ($current -ge [version]$identity.Version) {
