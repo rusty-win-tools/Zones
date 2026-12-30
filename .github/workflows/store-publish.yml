@@ -1,0 +1,122 @@
+name: Microsoft Store
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published GitHub release tag (for example v1.0.0)
+        required: true
+        type: string
+      check_access:
+        description: Check Partner Center access without submitting
+        type: boolean
+        default: false
+      submit:
+        description: Submit an update to an already live Store listing
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      submit:
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-production
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Package a published release for Partner Center
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the release and create one x64 and ARM64 bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          APP: ${{ github.event.repository.name }}
+          STORE_PACKAGE_NAME: ${{ vars.STORE_PACKAGE_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+          STORE_DISPLAY_NAME: ${{ vars.STORE_DISPLAY_NAME }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:TAG -cnotmatch '^v[1-9][0-9]*\.[0-9]+\.[0-9]+$') { throw 'Expected vMAJOR.MINOR.PATCH.' }
+          $release = gh release view $env:TAG --json isDraft,isPrerelease | ConvertFrom-Json
+          if ($release.isDraft -or $release.isPrerelease) { throw 'Select a published stable release.' }
+          gh release download $env:TAG --dir dist --pattern '*-windows-*.zip' --pattern SHA256SUMS.txt
+          $checksums = Get-Content -LiteralPath 'dist\SHA256SUMS.txt'
+          foreach ($arch in 'x64', 'arm64') {
+            $file = "$env:APP-windows-$arch.zip"
+            $hash = (Get-FileHash -LiteralPath "dist\$file").Hash
+            if ($checksums -notcontains "$hash  $file") { throw "Checksum mismatch: $file" }
+          }
+          .\store\package.ps1 -App $env:APP -Version $env:TAG.Substring(1)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-bundle
+          path: dist\*.msixbundle
+          if-no-files-found: error
+          compression-level: 0
+
+  submit:
+    name: Check or submit Microsoft Store update
+    needs: package
+    if: github.ref == 'refs/heads/main' && (inputs.submit || inputs.check_access)
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      AZURE_CORE_OUTPUT: none
+      TAG: ${{ inputs.tag }}
+      PRODUCT_ID: ${{ vars.STORE_PRODUCT_ID }}
+    steps:
+      - name: Require the latest release and configured Store identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TENANT_ID: ${{ vars.AZURE_AD_TENANT_ID }}
+          CLIENT_ID: ${{ vars.AZURE_AD_APPLICATION_CLIENT_ID }}
+          CONFLICT: ${{ inputs.submit && inputs.check_access }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:CONFLICT -eq 'true') { throw 'Select either access check or submission, not both.' }
+          if (!$env:PRODUCT_ID -or !$env:TENANT_ID -or !$env:CLIENT_ID) {
+            throw 'Configure the product ID and Entra federation described in store/README.md first.'
+          }
+          if ((gh release view --json tagName --jq .tagName) -cne $env:TAG) { throw 'Only the latest GitHub release may be submitted.' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: store-bundle
+          path: submission
+          digest-mismatch: error
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_AD_APPLICATION_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_AD_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Check the live listing and submit only on request
+        env:
+          SUBMIT: ${{ inputs.submit }}
+        run: |
+          $bundles = @(Get-ChildItem -LiteralPath submission -Filter *.msixbundle -File)
+          if ($bundles.Count -ne 1) { throw 'Expected exactly one Store bundle.' }
+          .\store\submit.ps1 -ProductId $env:PRODUCT_ID -Bundle $bundles[0].FullName `
+            -Version $env:TAG.Substring(1) -Submit:($env:SUBMIT -eq 'true')

@@ -1,0 +1,194 @@
+name: Windows CI and release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Check workflows and compute version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      app: ${{ steps.version.outputs.app }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Lint GitHub Actions
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - name: Compute version from release tags and commits
+        id: version
+        shell: pwsh
+        run: .\.github\scripts\version.ps1 >> $env:GITHUB_OUTPUT
+
+  build:
+    name: Windows ${{ matrix.arch }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RUSTUP_TOOLCHAIN: stable-${{ matrix.target }}
+      WINDOWS_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select native Rust toolchain
+        id: rust
+        run: |
+          if ('${{ runner.arch }}' -ne '${{ matrix.arch }}') { throw 'Unexpected runner architecture' }
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rustfmt,clippy --no-self-update
+          if ($LASTEXITCODE) { throw 'Rust setup failed' }
+          "version=$((rustc -V).Split(' ')[1])" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~\.cargo\registry\cache
+            target
+          key: windows-${{ matrix.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'release.ps1') }}
+          restore-keys: windows-${{ matrix.arch }}-${{ steps.rust.outputs.version }}-
+
+      - name: Check, test and package
+        run: .\release.ps1 -Architecture ${{ matrix.arch }}
+
+      - name: Upload portable ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist\*-windows-${{ matrix.arch }}.zip
+          archive: false
+          if-no-files-found: error
+
+  verify:
+    name: CI (all checks)
+    needs: [prepare, build]
+    if: ${{ !cancelled() }}
+    runs-on: windows-2025
+    timeout-minutes: 10
+    outputs:
+      x64: ${{ steps.verify.outputs.x64 }}
+      arm64: ${{ steps.verify.outputs.arm64 }}
+    steps:
+      - name: Require both native builds and workflow checks
+        if: needs.prepare.result != 'success' || needs.build.result != 'success'
+        run: throw 'A required check failed or was skipped.'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '*-windows-*.zip'
+          path: dist
+          merge-multiple: true
+          skip-decompress: true
+          digest-mismatch: error
+      - name: Verify portable ZIPs and build a disposable dual-architecture MSIX bundle
+        id: verify
+        env:
+          APP: ${{ needs.prepare.outputs.app }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          .\store\package.ps1 -App $env:APP -Version $env:VERSION -ValidateOnly
+          foreach ($arch in 'x64', 'arm64') {
+            $hash = (Get-FileHash -LiteralPath "dist\$env:APP-windows-$arch.zip").Hash
+            "$arch=$hash" >> $env:GITHUB_OUTPUT
+          }
+
+  release:
+    name: Publish GitHub Release
+    needs: [prepare, verify]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '*-windows-*.zip'
+          path: dist
+          merge-multiple: true
+          skip-decompress: true
+          digest-mismatch: error
+      - name: Promote verified binaries and publish only after all uploads succeed
+        id: publish
+        working-directory: dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APP: ${{ needs.prepare.outputs.app }}
+          TAG: v${{ needs.prepare.outputs.version }}
+          X64_SHA: ${{ needs.verify.outputs.x64 }}
+          ARM64_SHA: ${{ needs.verify.outputs.arm64 }}
+        run: |
+          set -euo pipefail
+          if [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on main; leaving publication to its run."
+            exit 0
+          fi
+          printf '%s  %s\n' "$X64_SHA" "$APP-windows-x64.zip" "$ARM64_SHA" "$APP-windows-arm64.zip" | sha256sum --check -
+          for arch in x64 arm64; do
+            unzip -p "$APP-windows-$arch.zip" "$APP.exe" > "$APP-windows-$arch.exe"
+          done
+          assets=("$APP"-windows-{x64,arm64}.{zip,exe})
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          assets+=(SHA256SUMS.txt)
+          if info=$(gh release view "$TAG" --json isDraft,targetCommitish 2>/dev/null); then
+            if [[ $(jq -r .isDraft <<< "$info") == false ]]; then
+              test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+              echo "$TAG is already published."
+              exit 0
+            fi
+            test "$(jq -r .targetCommitish <<< "$info")" = "$GITHUB_SHA"
+          else
+            base="https://github.com/$GH_REPO/releases/download/$TAG/$APP-windows"
+            notes="Download the portable ZIP for [Intel or AMD (x64)]($base-x64.zip) or [Windows on Arm (ARM64)]($base-arm64.zip). Extract it and run **$APP.exe**. Standalone executables and SHA-256 checksums are also attached."
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$APP $TAG" --generate-notes --notes "$notes"
+          fi
+          gh release upload "$TAG" "${assets[@]}" --clobber
+          gh release edit "$TAG" --draft=false --latest
+          echo 'published=true' >> "$GITHUB_OUTPUT"
+
+  store:
+    name: Microsoft Store
+    needs: [prepare, release]
+    if: needs.release.outputs.published == 'true' && vars.STORE_PRODUCT_ID != ''
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/store-publish.yml
+    with:
+      tag: v${{ needs.prepare.outputs.version }}
+      submit: ${{ vars.STORE_AUTO_PUBLISH == 'true' }}
