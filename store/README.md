@@ -1,7 +1,7 @@
 # Microsoft Store packaging
 
 GitHub Releases and Microsoft Store submissions are separate. A release includes
-the portable x64 and ARM64 executables, the two ZIPs and `SHA256SUMS.txt`.
+per-user Windows installers, portable EXEs and ZIPs for x64 and ARM64, and SHA-256 checksums.
 The **CI (all checks)** job also builds a disposable MSIX bundle with a test
 identity. That bundle is never uploaded or submitted.
 

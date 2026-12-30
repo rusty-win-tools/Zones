@@ -1,0 +1,5 @@
+<WixLocalization xmlns="http://wixtoolset.org/schemas/v4/wxl" Culture="en-US">
+  <String Id="WelcomeDlgDescription" Value="Install [ProductName] [ProductVersion] for your Windows account. Close any running copy before continuing." />
+  <String Id="VerifyReadyDlgInstallText" Value="Click Install to add [ProductName] to your Start menu. Your settings and documents will be kept." />
+  <String Id="MaintenanceWelcomeDlgDescription" Value="Repair this installation of [ProductName] or remove it from your account. Your personal data will be kept." />
+</WixLocalization>
