@@ -1,6 +1,7 @@
 [package]
 name = "pulse_ui"
-version = "1.0.0"
+# Distinguish this app's artwork and embedded guide in shared Cargo targets.
+version = "1.0.0+zones"
 edition = "2024"
 publish = false
 

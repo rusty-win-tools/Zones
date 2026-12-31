@@ -3,8 +3,8 @@ $PSNativeCommandUseErrorActionPreference = $true
 $package = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0]
 $app = $package.name.Substring(0, 1).ToUpperInvariant() + $package.name.Substring(1)
 $version = [version]$package.version
-$tags = @(git tag --merged HEAD --sort=-version:refname --list 'v*' |
-    Where-Object { $_ -cmatch '^v[0-9]+\.[0-9]+\.[0-9]+$' })
+$stable = '^v[0-9]+\.[0-9]+\.[0-9]+$'
+$tags = @(git tag --merged HEAD --sort=-version:refname --list 'v*' | Where-Object { $_ -cmatch $stable })
 
 if ($tags.Count) {
     $tag = $tags[0]
@@ -23,9 +23,19 @@ if ($tags.Count) {
         }
     }
 }
+
+# Squash merges do not inherit releases tagged on the PR branch.
+$allTags = @(git tag --sort=-version:refname --list 'v*' | Where-Object { $_ -cmatch $stable })
+if ($allTags.Count -and !(git tag --points-at HEAD --list "v$version")) {
+    $highest = [version]$allTags[0].Substring(1)
+    if ($version -le $highest) {
+        $version = [version]::new($highest.Major, $highest.Minor, $highest.Build + 1)
+    }
+}
+
 if ($version.Major -lt 1 -or $version.Major -gt 65535 -or $version.Minor -gt 65535 -or
     $version.Build -lt 0 -or $version.Build -gt 65535 -or $version.Revision -ne -1) {
-    throw "Version $version cannot be represented as a Store version with revision zero."
+    throw "Version $version cannot be represented as a Windows release version."
 }
 "app=$app"
 "version=$version"
