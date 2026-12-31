@@ -40,7 +40,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .\.github\scripts\require-merge.ps1
+        run: .\.github\scripts\require-merge.ps1 -ForGitHubRelease
       - name: Lint GitHub Actions
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - name: Compute version from release tags and commits
@@ -125,13 +125,12 @@ jobs:
           merge-multiple: true
           skip-decompress: true
           digest-mismatch: error
-      - name: Verify portable ZIPs, per-user installers and disposable MSIX bundle
+      - name: Verify portable ZIPs and per-user installers
         id: verify
         env:
           APP: ${{ needs.prepare.outputs.app }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          .\store\package.ps1 -App $env:APP -Version $env:VERSION -ValidateOnly
           .\installer\build.ps1 -Version $env:VERSION
           foreach ($arch in 'x64', 'arm64') {
             $hash = (Get-FileHash -LiteralPath "dist\$env:APP-windows-$arch.zip").Hash
@@ -168,8 +167,42 @@ jobs:
           merge-multiple: true
           skip-decompress: true
           digest-mismatch: error
-      - name: Promote verified binaries and publish only after all uploads succeed
-        id: publish
+      - name: Verify packages and prepare standalone downloads
+        working-directory: dist
+        shell: bash
+        env:
+          APP: ${{ needs.prepare.outputs.app }}
+          X64_SHA: ${{ needs.verify.outputs.x64 }}
+          ARM64_SHA: ${{ needs.verify.outputs.arm64 }}
+          X64_MSI: ${{ needs.verify.outputs.x64_msi }}
+          ARM64_MSI: ${{ needs.verify.outputs.arm64_msi }}
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' "$X64_SHA" "$APP-windows-x64.zip" "$ARM64_SHA" "$APP-windows-arm64.zip" | sha256sum --check -
+          printf '%s  %s\n' "$X64_MSI" "$APP-windows-x64.msi" "$ARM64_MSI" "$APP-windows-arm64.msi" | sha256sum --check -
+          for arch in x64 arm64; do
+            unzip -p "$APP-windows-$arch.zip" "$APP.exe" > "$APP-windows-$arch.exe"
+          done
+          sha256sum "$APP"-windows-{x64,arm64}.{zip,exe,msi} > SHA256SUMS.txt
+      - name: Upload x64 executable
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/*-windows-x64.exe
+          archive: false
+          if-no-files-found: error
+      - name: Upload ARM64 executable
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/*-windows-arm64.exe
+          archive: false
+          if-no-files-found: error
+      - name: Upload release checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/SHA256SUMS.txt
+          archive: false
+          if-no-files-found: error
+      - name: Publish after verifying all seven release assets
         working-directory: dist
         shell: bash
         env:
@@ -177,24 +210,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
           APP: ${{ needs.prepare.outputs.app }}
           TAG: v${{ needs.prepare.outputs.version }}
-          X64_SHA: ${{ needs.verify.outputs.x64 }}
-          ARM64_SHA: ${{ needs.verify.outputs.arm64 }}
-          X64_MSI: ${{ needs.verify.outputs.x64_msi }}
-          ARM64_MSI: ${{ needs.verify.outputs.arm64_msi }}
         run: |
           set -euo pipefail
           if [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
             echo "A newer commit is on main; leaving publication to its run."
             exit 0
           fi
-          printf '%s  %s\n' "$X64_SHA" "$APP-windows-x64.zip" "$ARM64_SHA" "$APP-windows-arm64.zip" | sha256sum --check -
-          printf '%s  %s\n' "$X64_MSI" "$APP-windows-x64.msi" "$ARM64_MSI" "$APP-windows-arm64.msi" | sha256sum --check -
-          for arch in x64 arm64; do
-            unzip -p "$APP-windows-$arch.zip" "$APP.exe" > "$APP-windows-$arch.exe"
-          done
-          assets=("$APP"-windows-{x64,arm64}.{zip,exe,msi})
-          sha256sum "${assets[@]}" > SHA256SUMS.txt
-          assets+=(SHA256SUMS.txt)
+          assets=("$APP"-windows-{x64,arm64}.{zip,exe,msi} SHA256SUMS.txt)
           if info=$(gh release view "$TAG" --json isDraft,targetCommitish 2>/dev/null); then
             if [[ $(jq -r .isDraft <<< "$info") == false ]]; then
               test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
@@ -209,5 +231,19 @@ jobs:
           Prefer a portable copy? Extract the [x64 ZIP]($base-x64.zip) or [ARM64 ZIP]($base-arm64.zip) and run **$APP.exe**. Standalone executables and SHA-256 checksums are also attached."
             gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$APP $TAG" --generate-notes --notes "$notes"
           fi
-          gh release upload "$TAG" "${assets[@]}" --clobber
+          for file in "${assets[@]}"; do
+            remote=$(gh release view "$TAG" --json assets --jq ".assets[] | select(.name == \"$file\") | .digest")
+            if [[ -z "$remote" ]]; then
+              gh release upload "$TAG" "$file"
+            else
+              test "$remote" = "sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            fi
+          done
+          gh release view "$TAG" --json assets --jq '.assets[] | [.name, .digest] | @tsv' > verified.tsv
+          test "$(wc -l < verified.tsv)" -eq "${#assets[@]}"
+          for file in "${assets[@]}"; do
+            digest=$(sha256sum "$file" | cut -d' ' -f1)
+            grep -Fxq "$file"$'\t'"sha256:$digest" verified.tsv
+          done
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
           gh release edit "$TAG" --draft=false --latest

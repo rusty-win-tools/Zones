@@ -1,9 +1,13 @@
 # Microsoft Store packaging
 
-GitHub Releases and Microsoft Store submissions are separate. A release includes
-per-user Windows installers, portable EXEs and ZIPs for x64 and ARM64, and SHA-256 checksums.
-The **CI (all checks)** job also builds a disposable MSIX bundle with a test
-identity. That bundle is never uploaded or submitted.
+**Microsoft Store publishing is paused.** The workflow is archived as
+`store/store-publish.yml.disabled`. The Store instructions below apply only
+after it is restored to `.github/workflows/store-publish.yml` and enabled.
+
+Merging a PR into `main`, including an admin merge, triggers a GitHub release
+after the security checks, tests and native builds pass. It includes per-user
+MSI installers, portable EXEs and ZIPs for x64 and ARM64, and SHA-256 checksums.
+The GitHub release workflow does not package or submit to the Microsoft Store.
 
 ## First submission
 
@@ -96,5 +100,6 @@ The first version comes from `Cargo.toml`. Subsequent releases use the most
 recent stable version tag on the branch. A breaking commit (`feat!:` or a
 `BREAKING CHANGE:` footer) increments the major version, `feat:` increments
 the minor version and other changes increment the patch. A higher Cargo
-version can set the next release explicitly. Rerunning a published commit
-does not replace its assets.
+version can set the next release explicitly. If that version is already taken
+or older than a stable tag on another branch, the next patch above the highest
+stable tag is used. Rerunning a published commit does not replace its assets.
