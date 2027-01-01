@@ -1,17 +1,23 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
 namespace RustyPreview;
 
+public sealed partial class ShiftStyles : ResourceDictionary
+{
+    public ShiftStyles() => InitializeComponent();
+}
+
 public sealed partial class MainWindow
 {
+    private readonly ShiftStyles shiftStyles = new();
     private static string TextOf(JsonElement owner, string key) => owner.GetProperty(key).GetString() ?? "";
     private static string ClockOf(int minutes) => $"{minutes / 60:00}:{minutes % 60:00}";
     private static DateTimeOffset DayOf(string date) =>
@@ -24,23 +30,20 @@ public sealed partial class MainWindow
         return group;
     }
 
-    private static StackPanel Actions(params UIElement[] children)
+    private static TextBlock Detail(string text)
     {
-        var row = Group(children);
-        row.Orientation = Orientation.Horizontal;
-        return row;
+        var detail = Caption(text);
+        detail.TextWrapping = TextWrapping.Wrap;
+        detail.TextTrimming = TextTrimming.None;
+        return detail;
     }
 
-    private static Grid Columns(params FrameworkElement[] fields)
+    private static TextBlock LocalTime(string text)
     {
-        var grid = new Grid { ColumnSpacing = 10 };
-        foreach (var field in fields)
-        {
-            Grid.SetColumn(field, grid.ColumnDefinitions.Count);
-            grid.ColumnDefinitions.Add(new ColumnDefinition());
-            grid.Children.Add(field);
-        }
-        return grid;
+        var time = RustyUi.Cell(text, numeric: true);
+        time.TextWrapping = TextWrapping.Wrap;
+        time.TextTrimming = TextTrimming.None;
+        return time;
     }
 
     private static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
@@ -51,7 +54,7 @@ public sealed partial class MainWindow
 
     private static NumberBox CountField(string label, int min, int max) => new()
     {
-        Header = label, Minimum = min, Maximum = max, Value = min,
+        Header = label, Minimum = min, Maximum = max, Value = min, MinWidth = 0,
         SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
     };
 
@@ -62,17 +65,15 @@ public sealed partial class MainWindow
         return (int)field.Value;
     }
 
-    private static Grid ShiftBar(JsonElement slot, int duration, string hours)
+    private Grid ShiftBar(JsonElement slot, int duration, string hours)
     {
-        var bar = new Grid { Height = 12, CornerRadius = new CornerRadius(3),
-            Background = (Brush)Application.Current.Resources["PreviewTint"] };
+        var bar = new Grid { Style = (Style)shiftStyles["Timeline"] };
         void Shade(int begin, int end, double opacity)
         {
             var band = new Grid();
             foreach (var width in new[] { begin, end - begin, 1440 - end })
                 band.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star) });
-            var fill = new Border { Background = (Brush)Application.Current.Resources["PreviewAccent"],
-                Opacity = opacity, MinWidth = 2, CornerRadius = new CornerRadius(2) };
+            var fill = new Border { Style = (Style)shiftStyles["Band"], Opacity = opacity };
             Grid.SetColumn(fill, 1);
             band.Children.Add(fill);
             bar.Children.Add(band);
@@ -84,14 +85,19 @@ public sealed partial class MainWindow
             From: mark[0].GetInt32(),
             Local: DateTime.ParseExact(mark[1].GetString() ?? "", "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
             Offset: mark[2].GetString())).ToArray();
+        string ClockAt(int minute)
+        {
+            var segment = clocks.Last(mark => mark.From <= minute);
+            return $"{segment.Local.AddMinutes(minute - segment.From):ddd, MMM d · HH:mm} UTC{segment.Offset}";
+        }
         var tip = new ToolTip { Content = hours };
+        AutomationProperties.SetName(bar, $"Shift timeline from {ClockAt(0)}. Working hours: {hours}. Meeting: {TextOf(slot, "span")}.");
         ToolTipService.SetToolTip(bar, tip);
         bar.PointerMoved += (_, args) =>
         {
             if (bar.ActualWidth <= 0) return;
             int minute = Math.Clamp((int)(1440 * args.GetCurrentPoint(bar).Position.X / bar.ActualWidth), 0, 1439);
-            var segment = clocks.Last(mark => mark.From <= minute);
-            tip.Content = $"{segment.Local.AddMinutes(minute - segment.From):ddd, MMM d · HH:mm} UTC{segment.Offset}\n{hours}";
+            tip.Content = $"{ClockAt(minute)}\n{hours}";
         };
         return bar;
     }
@@ -99,25 +105,26 @@ public sealed partial class MainWindow
     private void BuildPages()
     {
         var title = new TextBox { Header = "Meeting title", PlaceholderText = "Optional", MaxLength = 100 };
-        var source = new ComboBox { Header = "Source city", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var source = new ComboBox { Header = "Source city", MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var day = new CalendarDatePicker { Header = "Date", MinDate = DayOf("1970-01-01"),
-            MaxDate = DayOf("2099-12-31"), HorizontalAlignment = HorizontalAlignment.Stretch };
-        var start = new TimePicker { Header = "Start", ClockIdentifier = "24HourClock",
+            MaxDate = DayOf("2099-12-31"), MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var start = new TimePicker { Header = "Start", ClockIdentifier = "24HourClock", MinWidth = 0,
             HorizontalAlignment = HorizontalAlignment.Stretch };
         var duration = CountField("Elapsed minutes", 1, 720);
-        var pattern = new ComboBox { Header = "Repeat", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var pattern = new ComboBox { Header = "Repeat", MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var count = CountField("Meetings", 2, 52);
         var fold = new ComboBox { Header = "Repeated hour", ItemsSource = new[] { "Ask", "Earlier", "Later" },
-            HorizontalAlignment = HorizontalAlignment.Stretch };
-        var inspect = new ComboBox { Header = "Occurrence · source time", HorizontalAlignment = HorizontalAlignment.Stretch };
+            MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var inspect = new ComboBox { Header = "Occurrence in source city", MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var nextAlert = new Button { Content = "Next clock alert", Visibility = Visibility.Collapsed };
-        var status = Note("Loading the saved meeting…");
-        var suggestions = Group();
+        var status = Detail("Loading the saved meeting…");
+        var suggestions = new Border { Visibility = Visibility.Collapsed };
         var slots = Group();
-        var cityRows = Group();
-        var database = Note("");
+        var cityRows = new Border();
+        var database = Detail("");
+        var cityCount = Heading("");
         var share = new TextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap };
-        var shareNotice = Note("");
+        var shareNotice = new Border();
         var exportName = new TextBox { Header = "New text file", Text = "meeting-local-times.txt", MaxLength = 180 };
         var loading = new ProgressBar { IsIndeterminate = true, Visibility = Visibility.Collapsed };
         var planner = new ScrollViewer();
@@ -131,16 +138,22 @@ public sealed partial class MainWindow
 
         void MarkChanged()
         {
-            if (rendering || state.ValueKind == JsonValueKind.Undefined) return;
+            if (rendering || dirty || state.ValueKind == JsonValueKind.Undefined) return;
             dirty = true;
-            status.Text = "Compare to update local times. Changes also apply when opening Cities or Share.";
-            suggestions.Children.Clear();
+            status.Text = "Opening Cities or Share also saves your changes.";
+            suggestions.Visibility = Visibility.Collapsed;
             slots.Children.Clear();
+            slots.Children.Add(RustyUi.Empty("\uE823", "Meeting changed",
+                "Compare & save to update local times, or find an overlap across all shifts."));
             inspect.Visibility = Visibility.Collapsed;
             nextAlert.Visibility = Visibility.Collapsed;
         }
         title.TextChanging += (_, _) => MarkChanged();
-        source.SelectionChanged += (_, _) => MarkChanged();
+        source.SelectionChanged += (_, _) =>
+        {
+            ToolTipService.SetToolTip(source, source.SelectedItem);
+            MarkChanged();
+        };
         day.DateChanged += (_, _) => MarkChanged();
         start.TimeChanged += (_, _) => MarkChanged();
         duration.ValueChanged += (_, _) => MarkChanged();
@@ -161,6 +174,7 @@ public sealed partial class MainWindow
         void ShowOccurrence()
         {
             if (rendering || dirty || inspect.SelectedIndex < 0) return;
+            ToolTipService.SetToolTip(inspect, inspect.SelectedItem);
             var meeting = state.GetProperty("meeting");
             var cities = meeting.GetProperty("cities");
             var item = state.GetProperty("events")[inspect.SelectedIndex];
@@ -170,22 +184,28 @@ public sealed partial class MainWindow
                 slots.Children.Add(Warning($"Not scheduled · {TextOf(item, "issue")}"));
                 return;
             }
-            slots.Children.Add(Heading(TextOf(item, "utc")));
-            slots.Children.Add(Note("24 elapsed hours, starting 6 hours before the meeting. Hover for local time. Light shading shows shifts in 15-minute steps; solid shading shows the meeting."));
+            slots.Children.Add(RustyUi.Cells((Detail("Start in UTC"), .65), (LocalTime(TextOf(item, "utc")), 1.35)));
+            slots.Children.Add(Detail("24 hours from 6 hours before the start. Light bands show shifts in 15-minute steps; solid bands show the meeting. Hover for local time."));
             int i = 0;
             foreach (var slot in item.GetProperty("slots").EnumerateArray())
             {
                 var city = cities[i];
                 string hours = state.GetProperty("hours")[i].GetString() ?? "";
                 var label = slot.GetProperty("working").GetBoolean() ? "Within hours" : "Outside hours";
-                var info = Group(Heading($"{TextOf(city, "name")}  ·  {label}"),
-                    Note(TextOf(slot, "span")), ShiftBar(slot, meeting.GetProperty("duration").GetInt32(), hours),
-                    Caption($"{TextOf(city, "zone")}   ·   {hours}"));
+                var name = Label(TextOf(city, "name"));
+                name.TextWrapping = TextWrapping.Wrap;
+                var info = Group(Row(new Grid(), name, RustyUi.Badge(label)),
+                    LocalTime(TextOf(slot, "span")), ShiftBar(slot, meeting.GetProperty("duration").GetInt32(), hours),
+                    Detail($"{TextOf(city, "zone")}   ·   {hours}"));
+                info.Spacing = 6;
                 foreach (var flag in slot.GetProperty("flags").EnumerateArray())
                     info.Children.Add(Warning(flag.GetString() ?? ""));
-                slots.Children.Add(Card(info));
+                slots.Children.Add(RustyUi.Inset(info));
                 i++;
             }
+            if (i == 1)
+                slots.Children.Add(Group(Detail("Add another city to compare working hours."),
+                    ActionButton("Add city", () => EditCity(null, default))));
         }
         inspect.SelectionChanged += (_, _) => ShowOccurrence();
         nextAlert.Click += (_, _) =>
@@ -211,7 +231,7 @@ public sealed partial class MainWindow
                 {
                     zones = list.Deserialize<string[]>() ?? [];
                     pattern.ItemsSource = data.GetProperty("patterns").Deserialize<string[]>();
-                    database.Text = $"Offline IANA {TextOf(data, "database")} · up to 16 cities. Overnight shifts belong to the day they begin.";
+                    database.Text = $"Offline IANA {TextOf(data, "database")} · Overnight shifts belong to the day they begin.";
                 }
                 var meeting = data.GetProperty("meeting");
                 var cities = meeting.GetProperty("cities").EnumerateArray().ToArray();
@@ -231,52 +251,61 @@ public sealed partial class MainWindow
                 inspect.SelectedIndex = 0;
                 inspect.Visibility = Visibility.Visible;
                 nextAlert.Visibility = ShowIf(alerts > 0 && events.Length > 1);
-                status.Text = cities.Length == 1 ? "Add another city in Cities to compare work hours."
-                    : $"{cities.Length} cities  ·  {events.Length} occurrence(s)  ·  {alerts} clock alert(s)";
+                status.Text = $"{cities.Length} {(cities.Length == 1 ? "city" : "cities")}  ·  " +
+                    $"{events.Length} {(events.Length == 1 ? "occurrence" : "occurrences")}  ·  " +
+                    $"{alerts} clock {(alerts == 1 ? "alert" : "alerts")}";
                 share.Text = TextOf(data, "share");
-                shareNotice.Text = events.Any(e => e.GetProperty("issue").ValueKind == JsonValueKind.String)
-                    ? "Unresolved occurrences say NOT SCHEDULED. Check them in Plan before sharing."
-                    : "Review all local times. Nothing is sent and existing files are never replaced.";
-                cityRows.Children.Clear();
+                shareNotice.Child = events.Any(e => e.GetProperty("issue").ValueKind == JsonValueKind.String)
+                    ? Warning("Unresolved occurrences say NOT SCHEDULED. Check them in Plan before sharing.")
+                    : Detail("Review the full series before sharing. No invitations are sent.");
+                cityCount.Text = $"Working hours  ·  {cities.Length} of 16";
+                var cards = new List<FrameworkElement>();
                 for (int i = 0; i < cities.Length; i++)
                 {
                     int index = i;
                     var city = cities[i];
                     string name = TextOf(city, "name");
-                    var buttons = Actions(ActionButton("Edit hours & zone", () => EditCity(index, city)));
+                    var buttons = new List<Button> { ActionButton("Edit hours & zone", () => EditCity(index, city)) };
                     if (index > 0)
-                        buttons.Children.Add(ActionButton("Use as source", () => Run(new { op = "compare", meeting = Meeting(index) })));
+                        buttons.Add(ActionButton("Use as source", () => Run(new { op = "compare", meeting = Meeting(index) })));
                     if (cities.Length > 1)
                     {
-                        buttons.Children.Add(ActionButton("Remove", async () =>
+                        buttons.Add(ActionButton("Remove", async () =>
                         {
                             if (await ConfirmAsync("Remove city?", $"Remove {name} and its working hours from this comparison?", "Remove"))
                                 await Run(new { op = "remove", index });
                         }));
                     }
-                    cityRows.Children.Add(Card(Group(Heading(i == 0 ? $"{name}  ·  Source" : name),
-                        Note($"{TextOf(city, "zone")}   ·   {data.GetProperty("hours")[i].GetString()}"), buttons)));
+                    foreach (var button in buttons) AutomationProperties.SetName(button, $"{button.Content}: {name}");
+                    var cityName = Heading(name);
+                    cityName.TextWrapping = TextWrapping.Wrap;
+                    var zone = Detail(TextOf(city, "zone"));
+                    var heading = i == 0 ? Row(new Grid(), cityName, RustyUi.Badge("Source")) : (FrameworkElement)cityName;
+                    cards.Add(Card(Group(heading, zone, LocalTime(data.GetProperty("hours")[i].GetString() ?? ""),
+                        RustyUi.Toolbar(buttons.ToArray()))));
                 }
-                suggestions.Children.Clear();
+                cityRows.Child = RustyUi.Tiles(cards, 404, 3);
+                suggestions.Visibility = Visibility.Collapsed;
                 if (data.TryGetProperty("suggestions", out var choices))
                 {
                     var matches = choices.EnumerateArray().ToArray();
                     if (matches.Length == 0)
-                        suggestions.Children.Add(Warning("No shared slot in seven days. Try a shorter meeting or wider shifts."));
+                        suggestions.Child = Warning("No shared slot in seven days. Try a shorter meeting or wider shifts.");
                     else
                     {
-                        suggestions.Children.Add(Heading($"First common starts in {TextOf(cities[0], "name")}"));
-                        suggestions.Children.Add(Note("Next seven days · 15-minute grid · every occurrence must fit. Choose a start to apply it."));
-                        foreach (var option in matches)
-                        {
-                            suggestions.Children.Add(ActionButton(TextOf(option, "label"), async () =>
+                        var heading = Heading($"First common starts in {TextOf(cities[0], "name")}");
+                        heading.TextWrapping = TextWrapping.Wrap;
+                        var choicesPanel = RustyUi.Toolbar(matches.Select(option =>
+                            ActionButton(TextOf(option, "label"), async () =>
                             {
                                 day.Date = DayOf(TextOf(option, "date"));
                                 start.Time = TimeSpan.ParseExact(TextOf(option, "time"), @"hh\:mm", CultureInfo.InvariantCulture);
                                 await Compare();
-                            }));
-                        }
+                            })).ToArray());
+                        suggestions.Child = Group(heading,
+                            Detail("Next seven days · 15-minute steps · every occurrence fits. Choose a start to apply it."), choicesPanel);
                     }
+                    suggestions.Visibility = Visibility.Visible;
                 }
                 dirty = false;
             }
@@ -356,9 +385,10 @@ public sealed partial class MainWindow
             var error = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Error };
             var dialog = new ContentDialog
             {
-                Title = index.HasValue ? "Edit city" : "Add a city", XamlRoot = Root.XamlRoot,
-                Content = Group(zone, name, Note("Local shift start days"), Columns(days), Columns(open, close),
-                    Note("Earlier closing times mean overnight. For a full day, enter 00:00 to 24:00."), error),
+                Title = index.HasValue ? "Edit city" : "Add a city", XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme,
+                Content = Group(zone, name, Note("Local shift start days"), RustyUi.Tiles(days, 40, 7),
+                    RustyUi.Pair(open, close, 260),
+                    Detail("Earlier closing times mean overnight. For a full day, enter 00:00 to 24:00."), error),
                 PrimaryButtonText = "Save city", CloseButtonText = "Cancel"
             };
             var find = new KeyboardAccelerator { Key = VirtualKey.F, Modifiers = VirtualKeyModifiers.Control };
@@ -398,20 +428,33 @@ public sealed partial class MainWindow
         var next = IconButton("\uE76C", "Next day");
         previous.Click += (_, _) => StepDay(-1);
         next.Click += (_, _) => StepDay(1);
-        var today = ActionButton("Today in source city", async () =>
+        var today = ActionButton("Today", async () =>
         {
             int selected = source.SelectedIndex;
             var result = await CallAsync(new { op = "today", source = selected });
             if (source.SelectedIndex == selected) day.Date = DayOf(result.GetString() ?? "");
         });
-        planner.Content = Group(loading, Card(Group(Columns(title, source), Columns(day, start, duration),
-            Actions(previous, today, next),
-            Columns(pattern, count, fold), Note("Changing source keeps the same wall time, not the instant."),
-            Actions(ActionButton("Compare & save", () => Compare(), true), ActionButton("Find overlap", () => Compare(true)), nextAlert),
-            status)), suggestions, inspect, slots);
-        cityPage.Content = Group(database, Actions(ActionButton("Add city", () => EditCity(null, default), true),
-            ActionButton("Back to plan", () => { GoTo(0); return Task.CompletedTask; })), cityRows);
-        sharePage.Content = Group(shareNotice, exportName, Actions(ActionButton("Copy local times", () =>
+        AutomationProperties.SetName(today, "Today in source city");
+        ToolTipService.SetToolTip(today, "Today in source city");
+        var stepper = RustyUi.Toolbar(previous, today, next);
+        stepper.VerticalAlignment = VerticalAlignment.Bottom;
+        var repeatedHelp = Detail("If clocks go back, choose which local time to use.");
+        repeatedHelp.VerticalAlignment = VerticalAlignment.Bottom;
+        var editor = Card(Group(Heading("Meeting details"), RustyUi.Pair(title, source, 500),
+            Detail("Changing source keeps the same local time, not the instant."),
+            RustyUi.Pair(day, stepper, 338, 1.06),
+            RustyUi.Pair(start, duration, 306, 1.35),
+            RustyUi.Pair(pattern, count, 258, 1.35),
+            RustyUi.Pair(fold, repeatedHelp, 300, .86),
+            RustyUi.Toolbar(ActionButton("Compare & save", () => Compare(), true), ActionButton("Find overlap", () => Compare(true))),
+            suggestions));
+        editor.VerticalAlignment = VerticalAlignment.Top;
+        var comparison = Card(Group(RustyUi.Toolbar(Heading("Local times"), nextAlert), status, inspect, slots));
+        comparison.VerticalAlignment = VerticalAlignment.Top;
+        planner.Content = Group(loading, RustyUi.Pair(editor, comparison, 848, .86));
+        cityPage.Content = Group(RustyUi.Toolbar(cityCount, ActionButton("Add city", () => EditCity(null, default), true),
+            ActionButton("Back to plan", () => { GoTo(0); return Task.CompletedTask; })), database, cityRows);
+        var copy = ActionButton("Copy local times", () =>
         {
             var package = new DataPackage();
             package.SetText(share.Text);
@@ -419,7 +462,8 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("The clipboard is busy. Try again.");
             Notify("Copied local times.", InfoBarSeverity.Success);
             return Task.CompletedTask;
-        }, true), ActionButton("Choose folder & save", async () =>
+        }, true);
+        var save = ActionButton("Choose folder & save", async () =>
         {
             var name = exportName.Text.Trim();
             if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
@@ -435,7 +479,11 @@ public sealed partial class MainWindow
                 Notify("Saved local times.", InfoBarSeverity.Success);
             }
             finally { busy = false; }
-        })), Card(share));
+        });
+        var delivery = Card(Group(Heading("Copy or save"), shareNotice, copy, exportName,
+            Detail("Save as a new UTF-8 text file. Existing files are never replaced."), save));
+        delivery.VerticalAlignment = VerticalAlignment.Top;
+        sharePage.Content = RustyUi.Pair(delivery, Card(Group(Heading("Local times"), share)), 784, .55);
         AddPage("Plan", "\uE823", planner, ShowPlan,
             ActionButton("Cities & hours", () => { GoTo(1); return Task.CompletedTask; }));
         AddPage("Cities", "\uE774", cityPage, ShowSaved);

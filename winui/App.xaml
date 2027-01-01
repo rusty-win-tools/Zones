@@ -6,37 +6,129 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <ResourceDictionary>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Default">
+                            <Color x:Key="SuiteAccent">#5EE2DB</Color>
+                            <Color x:Key="SuiteControl">#25303A</Color>
+                            <Color x:Key="SuiteOutline">#3A4753</Color>
+                            <Color x:Key="SuiteSelected">#335EE2DB</Color>
+                            <SolidColorBrush x:Key="CanvasBrush" Color="#101419" />
+                            <SolidColorBrush x:Key="PanelBrush" Color="#191F26" />
+                            <SolidColorBrush x:Key="RaisedBrush" Color="#222B34" />
+                            <SolidColorBrush x:Key="EdgeBrush" Color="#2D3741" />
+                            <StaticResource x:Key="NavigationViewContentBackground" ResourceKey="CanvasBrush" />
+                            <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="PanelBrush" />
+                            <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="PanelBrush" />
+                            <StaticResource x:Key="NavigationViewContentGridBorderBrush" ResourceKey="EdgeBrush" />
+                            <SolidColorBrush x:Key="InkBrush" Color="#F2F6FA" />
+                            <SolidColorBrush x:Key="MutedBrush" Color="#A7B6C4" />
+                            <SolidColorBrush x:Key="PreviewAccent" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="PreviewTint" Color="{StaticResource SuiteSelected}" />
+                            <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="ButtonBackground" Color="{StaticResource SuiteControl}" />
+                            <SolidColorBrush x:Key="ButtonBorderBrush" Color="{StaticResource SuiteOutline}" />
+                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#313E49" />
+                            <SolidColorBrush x:Key="TextControlBackground" Color="#11181E" />
+                            <SolidColorBrush x:Key="TextControlBorderBrush" Color="{StaticResource SuiteOutline}" />
+                            <SolidColorBrush x:Key="ComboBoxBackground" Color="{StaticResource SuiteControl}" />
+                            <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="{StaticResource SuiteOutline}" />
+                            <SolidColorBrush x:Key="ToggleButtonBackground" Color="{StaticResource SuiteControl}" />
+                            <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="{StaticResource SuiteOutline}" />
+                            <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="AccentButtonBackground" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="{StaticResource SuiteSelected}" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#485EE2DB" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="Light">
+                            <Color x:Key="SuiteAccent">#006D78</Color>
+                            <Color x:Key="SuiteControl">#FFFFFF</Color>
+                            <Color x:Key="SuiteOutline">#CED9E2</Color>
+                            <Color x:Key="SuiteSelected">#22006D78</Color>
+                            <SolidColorBrush x:Key="CanvasBrush" Color="#F3F6F8" />
+                            <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF" />
+                            <SolidColorBrush x:Key="RaisedBrush" Color="#F2F5F8" />
+                            <SolidColorBrush x:Key="EdgeBrush" Color="#DDE4EA" />
+                            <StaticResource x:Key="NavigationViewContentBackground" ResourceKey="CanvasBrush" />
+                            <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="PanelBrush" />
+                            <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="PanelBrush" />
+                            <StaticResource x:Key="NavigationViewContentGridBorderBrush" ResourceKey="EdgeBrush" />
+                            <SolidColorBrush x:Key="InkBrush" Color="#152332" />
+                            <SolidColorBrush x:Key="MutedBrush" Color="#516478" />
+                            <SolidColorBrush x:Key="PreviewAccent" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="PreviewTint" Color="{StaticResource SuiteSelected}" />
+                            <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="ButtonBackground" Color="{StaticResource SuiteControl}" />
+                            <SolidColorBrush x:Key="ButtonBorderBrush" Color="{StaticResource SuiteOutline}" />
+                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#EDF3F6" />
+                            <SolidColorBrush x:Key="TextControlBackground" Color="#F7F9FB" />
+                            <SolidColorBrush x:Key="TextControlBorderBrush" Color="{StaticResource SuiteOutline}" />
+                            <SolidColorBrush x:Key="ComboBoxBackground" Color="{StaticResource SuiteControl}" />
+                            <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="{StaticResource SuiteOutline}" />
+                            <SolidColorBrush x:Key="ToggleButtonBackground" Color="{StaticResource SuiteControl}" />
+                            <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="{StaticResource SuiteOutline}" />
+                            <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="AccentButtonBackground" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="{StaticResource SuiteAccent}" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="{StaticResource SuiteSelected}" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#34006D78" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="HighContrast">
+                            <SolidColorBrush x:Key="CanvasBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                            <SolidColorBrush x:Key="PanelBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                            <SolidColorBrush x:Key="RaisedBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                            <SolidColorBrush x:Key="EdgeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                            <StaticResource x:Key="NavigationViewContentBackground" ResourceKey="CanvasBrush" />
+                            <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="PanelBrush" />
+                            <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="PanelBrush" />
+                            <StaticResource x:Key="NavigationViewContentGridBorderBrush" ResourceKey="EdgeBrush" />
+                            <SolidColorBrush x:Key="InkBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                            <SolidColorBrush x:Key="MutedBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                            <SolidColorBrush x:Key="PreviewAccent" Color="{ThemeResource SystemColorWindowTextColor}" />
+                            <SolidColorBrush x:Key="PreviewTint" Color="{ThemeResource SystemColorWindowColor}" />
+                        </ResourceDictionary>
+                    </ResourceDictionary.ThemeDictionaries>
+                </ResourceDictionary>
             </ResourceDictionary.MergedDictionaries>
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Default">
-                    <SolidColorBrush x:Key="PreviewAccent" Color="#5EE2DB" />
-                    <SolidColorBrush x:Key="PreviewTint" Color="#245EE2DB" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="PreviewAccent" Color="#006D78" />
-                    <SolidColorBrush x:Key="PreviewTint" Color="#1B006D78" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="HighContrast">
-                    <SolidColorBrush x:Key="PreviewAccent" Color="{ThemeResource SystemColorWindowTextColor}" />
-                    <SolidColorBrush x:Key="PreviewTint" Color="{ThemeResource SystemColorWindowColor}" />
-                </ResourceDictionary>
-            </ResourceDictionary.ThemeDictionaries>
+            <CornerRadius x:Key="ControlCornerRadius">7</CornerRadius>
+            <CornerRadius x:Key="PanelRadius">10</CornerRadius>
             <Style x:Key="Card" TargetType="Border">
-                <Setter Property="CornerRadius" Value="12" />
-                <Setter Property="Padding" Value="20,16" />
+                <Setter Property="CornerRadius" Value="{StaticResource PanelRadius}" />
+                <Setter Property="Padding" Value="16,14" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="Background" Value="{ThemeResource PanelBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource EdgeBrush}" />
+            </Style>
+            <Style x:Key="Inset" TargetType="Border">
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="12,10" />
+                <Setter Property="Background" Value="{ThemeResource RaisedBrush}" />
             </Style>
             <Style x:Key="Caption" TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Foreground" Value="{ThemeResource MutedBrush}" />
+                <Setter Property="FontSize" Value="12" />
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             </Style>
             <Style x:Key="SectionTitle" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="18" />
+                <Setter Property="Foreground" Value="{ThemeResource InkBrush}" />
+                <Setter Property="FontSize" Value="16" />
                 <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                 <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="ResultItem" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="12,7,14,7" />
+                <Setter Property="Margin" Value="0,1" />
             </Style>
         </ResourceDictionary>
     </Application.Resources>

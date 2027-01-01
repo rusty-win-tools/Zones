@@ -18,7 +18,9 @@
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="RustyPrograms" Name="Rusty Apps">
-        <Directory Id="AppFolder" Name="$(var.App)" />
+        <Directory Id="AppFolder" Name="$(var.App)">
+          <?include Payload.wxi ?>
+        </Directory>
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
@@ -26,7 +28,7 @@
     </StandardDirectory>
     <Feature Id="DesktopApp" Title="Rusty $(var.App)">
       <Component Id="Application" Directory="AppFolder" Guid="5BF0B47C-66AF-585D-8EE2-33FA98569CBF">
-        <File Id="Executable" Source="$(var.App).exe" />
+        <File Id="Executable" Source="$(var.Payload)\$(var.App).exe" />
         <RegistryValue Root="HKCU" Key="Software\Own Apps\Installers\$(var.App)"
                        Name="Version" Type="string" Value="[ProductVersion]" KeyPath="yes" />
         <Shortcut Id="StartMenuShortcut" Directory="RustyMenu" Name="Rusty $(var.App)"

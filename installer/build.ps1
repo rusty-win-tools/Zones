@@ -8,6 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+. "$PSScriptRoot\payload.ps1"
 $App = 'Zones'
 $wixVersion = '5.0.2'
 $Directory = (Resolve-Path -LiteralPath $Directory).Path
@@ -45,29 +46,91 @@ function Write-Artwork {
     } finally { $logo.Dispose() }
 }
 
-function Expand-Payload($arch) {
-    $zip = [IO.Compression.ZipFile]::OpenRead("$Directory\$App-windows-$arch.zip")
-    $exe = "$scratch\$App.exe"
-    try {
-        $entry = $zip.GetEntry("$App.exe")
-        if (!$entry -or @($zip.Entries | Where-Object FullName -eq "$App.exe").Count -ne 1) {
-            throw "Expected one $App.exe in $($zip.Entries.Count)-file archive for $arch."
+function Write-Payload($root) {
+    # WiX's Files wildcard uses file key paths. Per-user components need HKCU key paths instead.
+    $xml = [xml]'<Include xmlns="http://wixtoolset.org/schemas/v4/wxs" />'
+    function Add-Element($parent, $name, $attributes) {
+        $node = $xml.CreateElement($name, $xml.DocumentElement.NamespaceURI)
+        foreach ($key in $attributes.Keys) { $node.SetAttribute($key, $attributes[$key]) }
+        return $parent.AppendChild($node)
+    }
+
+    $directories = @{ $root = $xml.DocumentElement }
+    $folders = @(Get-Item -LiteralPath $root) + @(Get-ChildItem -LiteralPath $root -Recurse -Directory -Force | Sort-Object FullName)
+    foreach ($folder in $folders) {
+        $relative = [IO.Path]::GetRelativePath($root, $folder.FullName)
+        # Keep component identity stable across releases and independent of the build directory.
+        $bytes = [Text.Encoding]::UTF8.GetBytes("Rusty $App\$relative")
+        $hash = [Security.Cryptography.SHA256]::HashData($bytes)
+        $guid = [guid]::new([byte[]]$hash[0..15])
+        $id = "Payload_$($guid.ToString('N'))"
+        if ($relative -ne '.') {
+            $directories[$folder.FullName] = Add-Element $directories[$folder.Parent.FullName] 'Directory' @{ Name = $folder.Name }
         }
-        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $exe, $true)
-    } finally { $zip.Dispose() }
-    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($exe))
-    try {
-        $reader.BaseStream.Position = 0x3c
-        $reader.BaseStream.Position = $reader.ReadUInt32()
-        $machine = @{ x64 = 0x8664; arm64 = 0xaa64 }[$arch]
-        if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne $machine) {
-            throw "Expected a Windows $arch executable."
+        $component = Add-Element $directories[$folder.FullName] 'Component' @{ Id = $id; Guid = $guid; Feature = 'DesktopApp' }
+        if ($relative -ne '.') {
+            $null = Add-Element $component 'RemoveFolder' @{ On = 'uninstall' }
         }
-    } finally { $reader.Dispose() }
-    $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
-    if ($info.ProductName -cne $App -or $info.FileVersion -cne $info.ProductVersion -or
-        $info.FileVersion -notmatch '^[1-9]\d*\.\d+\.\d+$') { throw "Invalid $App version resource." }
-    return $info.FileVersion
+        $null = Add-Element $component 'RegistryValue' @{
+            Root = 'HKCU'; Key = "Software\Own Apps\Installers\$App"; Name = $id
+            Type = 'string'; Value = '[ProductVersion]'; KeyPath = 'yes'
+        }
+        foreach ($item in Get-ChildItem -LiteralPath $folder.FullName -File -Force) {
+            $path = [IO.Path]::GetRelativePath($root, $item.FullName)
+            if ($path -eq "$App.exe") { continue }
+            $null = Add-Element $component 'File' @{ Source = '$(var.Payload)\' + $path }
+        }
+    }
+    $xml.Save("$scratch\Payload.wxi")
+}
+
+function Set-WinUILanguages($msi) {
+    # WinUI selects resources by folder. MSI's 20-character field cannot fit the DLL
+    # language lists, and ICE03 rejects the gd-GB, mi-NZ and ug-CN language IDs.
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $db = $installer.OpenDatabase($msi, 1)
+    $view = $db.OpenView('SELECT `File`, `FileName`, `Language` FROM `File` WHERE `Language` IS NOT NULL')
+    try {
+        $view.Execute()
+        while ($row = $view.Fetch()) {
+            $language = $row.StringData(3)
+            if (($language.Length -gt 20 -or $language -in '1169', '1153', '1152') -and
+                $row.StringData(2) -match '(^|\|)Microsoft\.UI\.Xaml(\.Phone)?\.dll(\.mui)?$') {
+                $row.StringData(3) = '0'
+                $view.Modify(2, $row)
+            }
+        }
+        $db.Commit()
+    } finally {
+        $view.Close()
+        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($view)
+        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($db)
+        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($installer)
+    }
+}
+
+function Test-InstalledPayload($root, $check, $source) {
+    $expected = @{}
+    foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
+        $expected[[IO.Path]::GetRelativePath($root, $file.FullName)] = (Get-FileHash -LiteralPath $file.FullName).Hash
+    }
+    $package = [xml](Get-Content -LiteralPath $source -Raw)
+    foreach ($file in $package.SelectNodes("//*[local-name()='File']")) {
+        # WiX extracts by file ID. Reconstruct the installed path from the MSI directory tree.
+        $path = $file.GetAttribute('Name')
+        $folder = $file.ParentNode.ParentNode
+        while ($folder.GetAttribute('Id') -ne 'AppFolder') {
+            if ($folder.LocalName -ne 'Directory') { throw "Unexpected installation directory for $path." }
+            $path = Join-Path $folder.GetAttribute('Name') $path
+            $folder = $folder.ParentNode
+        }
+        $hash = (Get-FileHash -LiteralPath "$check\File\$($file.GetAttribute('Id'))").Hash
+        if ($expected[$path] -ne $hash) { throw "MSI differs from ZIP: $path" }
+        $expected.Remove($path)
+    }
+    if ($expected.Count) {
+        throw "Missing from MSI: $($expected.Keys -join ', ')"
+    }
 }
 
 try {
@@ -89,23 +152,22 @@ try {
     $inScratch = $true
     foreach ($arch in $Architecture) {
         $arch = $arch.ToLowerInvariant()
-        $actual = Expand-Payload $arch
+        $root = "$scratch\app-$arch"
+        [IO.Compression.ZipFile]::ExtractToDirectory("$Directory\$App-windows-$arch.zip", $root)
+        $actual = Get-WinUIPayloadVersion $root $arch
         if (!$Version) { $Version = $actual }
         if ($Version -cne $actual) { throw "Expected $App $Version, found $actual for $arch." }
+        Write-Payload $root
         $file = "$App-windows-$arch.msi"
         & $wix build "$PSScriptRoot\Package.wxs" -loc "$PSScriptRoot\en-us.wxl" -ext $ui `
-            -arch $arch -d "App=$App" -d "Version=$Version" `
+            -arch $arch -d "App=$App" -d "Version=$Version" -d "Payload=$root" -i $scratch.FullName `
             -pdbtype none -out "$scratch\$file"
+        Set-WinUILanguages "$scratch\$file"
         # ICE91 applies to per-machine installs. This package is per-user only.
         & $wix msi validate "$scratch\$file" -sice ICE91
         $check = "$scratch\check-$arch"
         & $wix msi decompile "$scratch\$file" -x $check -out "$scratch\$arch.wxs" -sui
-        $payload = @(Get-ChildItem -LiteralPath $check -Recurse -File -Filter 'Executable')
-        if ($payload.Count -ne 1 -or (Get-FileHash -LiteralPath $payload[0].FullName).Hash -ne
-            (Get-FileHash -LiteralPath "$scratch\$App.exe").Hash) {
-            $found = (Get-ChildItem -LiteralPath $check -Recurse -File).Name -join ', '
-            throw "MSI payload differs from the original $arch executable. Extracted: $found"
-        }
+        Test-InstalledPayload $root $check "$scratch\$arch.wxs"
     }
     foreach ($msi in Get-ChildItem -LiteralPath $scratch -Filter '*.msi' -File) {
         Move-Item -LiteralPath $msi.FullName -Destination $Directory -Force
