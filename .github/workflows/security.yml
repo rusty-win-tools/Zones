@@ -33,11 +33,12 @@ jobs:
         run: |
           python3 - <<'PY'
           import pathlib, re, tomllib
-          packages = tomllib.loads(pathlib.Path('Cargo.lock').read_text(encoding='utf-8'))['package']
-          for package in packages:
-              if 'source' not in package:
-                  continue
-              if (package['source'] != 'registry+https://github.com/rust-lang/crates.io-index'
-                      or not re.fullmatch('[0-9a-f]{64}', package.get('checksum', ''))):
-                  raise SystemExit('Unapproved or unverified source for ' + package['name'])
+          for lock in ('Cargo.lock', 'winui/engine/Cargo.lock'):
+              packages = tomllib.loads(pathlib.Path(lock).read_text(encoding='utf-8'))['package']
+              for package in packages:
+                  if 'source' not in package:
+                      continue
+                  if (package['source'] != 'registry+https://github.com/rust-lang/crates.io-index'
+                          or not re.fullmatch('[0-9a-f]{64}', package.get('checksum', ''))):
+                      raise SystemExit(f"{lock}: unapproved or unverified source for {package['name']}")
           PY

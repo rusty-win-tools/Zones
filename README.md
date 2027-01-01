@@ -1,5 +1,10 @@
 <p align="center"><img src="docs/images/banner.svg" width="100%" alt="Rusty Zones: Plan meetings across time zones and clock changes"></p>
 <h1 align="center"><img src="docs/images/icon.svg" width="40" height="40" align="middle" alt=""> Rusty Zones</h1>
+<p align="center">
+  <a href="https://github.com/rusty-win-tools/Zones/actions/workflows/windows.yml"><img src="https://github.com/rusty-win-tools/Zones/actions/workflows/windows.yml/badge.svg?branch=main" alt="Windows CI and release"></a>
+  <a href="https://github.com/rusty-win-tools/Zones/actions/workflows/security.yml"><img src="https://github.com/rusty-win-tools/Zones/actions/workflows/security.yml/badge.svg?branch=main" alt="Repository security"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
 <p align="center"><a href="#windows-downloads">Install</a> &middot; <a href="#plan-a-meeting">Plan a meeting</a> &middot; <a href="#build-and-test">Build</a> &middot; <a href="https://github.com/rusty-win-tools/Zones/blob/main/docs/images/icon.ico?raw=true">Windows icon</a></p>
 
 Zones compares future meeting times across up to 16 cities without an account or a network connection.
@@ -14,12 +19,12 @@ Choose the download that matches **Settings > System > About > System type**. No
 | Windows on Arm (ARM64) | [Install ARM64](https://github.com/rusty-win-tools/Zones/releases/latest/download/Zones-windows-arm64.msi) | [ARM64 ZIP](https://github.com/rusty-win-tools/Zones/releases/latest/download/Zones-windows-arm64.zip) |
 
 - **Installer:** Close the app before updating. Run the MSI, then open **Rusty Zones** from Start. It installs for your account only. Uninstall in **Settings > Apps** without removing your data or portable copies.
-- **Portable:** Extract the ZIP to a folder and run `Zones.exe`. No setup is required.
+- **Portable:** Extract the **entire ZIP** into a new folder and run `Zones.exe`. Keep `rusty-zones-engine.exe`, the runtime, resources and subfolders together.
 
-The [latest release](https://github.com/rusty-win-tools/Zones/releases/latest) includes standalone executables and checksums.
-To verify an MSI, ZIP or EXE, open PowerShell in your download folder and run
-`Get-FileHash .\Zones-windows-x64.msi -Algorithm SHA256`, replacing the filename with yours.
-Compare the hash with the entry for that filename in `SHA256SUMS.txt` from the same release.
+Both formats contain the WinUI 3 app, its local Rust engine, .NET and the Windows App SDK.
+`Zones.exe` alone is not a portable copy. To check the download in PowerShell, run
+`Get-FileHash .\Zones-windows-x64.msi -Algorithm SHA256`, replacing the filename with your MSI or ZIP.
+Compare the hash with the entry in [SHA256SUMS.txt](https://github.com/rusty-win-tools/Zones/releases/latest/download/SHA256SUMS.txt) from the same release.
 
 ## Plan a meeting
 
@@ -33,7 +38,7 @@ Compare the hash with the entry for that filename in `SHA256SUMS.txt` from the s
 
 ## Data and limits
 
-Valid planner settings and city hours save locally in `%LOCALAPPDATA%\Zones\planner.json`. Appearance is stored alongside it. Exports and clipboard copies happen only on request. The bundled `chrono-tz` IANA database works offline; its version appears in Cities and exports. Dates are supported from 1970 through 2099. Governments may change future rules; update the app to refresh the database. The app does not sync calendars or look up locations online.
+Valid planner settings and city hours save locally in `%LOCALAPPDATA%\Rusty\Zones.WinUI\planner.json`. Appearance is stored alongside it. Exports and clipboard copies happen only on request. The bundled `chrono-tz` IANA database works offline; its version appears in Cities and exports. Dates are supported from 1970 through 2099. Governments may change future rules; update the app to refresh the database. The app does not sync calendars or look up locations online.
 
 ## Worksets and offline guide
 
@@ -45,22 +50,28 @@ Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
 it never automatically runs a command. Up to 24 worksets are stored locally in
 `worksets.txt` alongside appearance settings.
 
-## WinUI 3 preview
+## WinUI 3 and local builds
 
-The optional WinUI 3 interface uses a local Rust engine. It stores its own settings
-and Worksets under `%LOCALAPPDATA%\Rusty\Zones.WinUI`. The release downloads
-still use the original interface; some features and shortcuts differ.
+The Windows downloads use WinUI 3 and a local Rust engine. Settings and
+Worksets live in `%LOCALAPPDATA%\Rusty\Zones.WinUI`, separate from the classic app.
 
-From the repository root, with the .NET 10 SDK, Windows App Runtime 2, stable Rust
+For a framework-dependent build, use the .NET 10 SDK, Windows App Runtime 2, stable Rust
 for MSVC, Visual C++ tools and the Windows SDK:
 
 ```powershell
-dotnet build .\winui\RustyZones.csproj -c Release -r win-x64
+dotnet build .\winui\RustyZones.csproj -c Release -r win-x64 -p:Platform=x64
 cargo test --locked --release --manifest-path .\winui\engine\Cargo.toml
 ```
 
-Open `RustyZones.exe` in the build output. Keep `rusty-zones-engine.exe` and
+Open `Zones.exe` in the build output. Keep `rusty-zones-engine.exe` and
 the other output files beside it. Press **Ctrl+Alt+J** for Worksets and help.
+
+For a self-contained build, run `.\release.ps1` from the repository root.
+It checks the Rust engine, publishes the WinUI project and verifies the ZIP
+under `dist`. The root Cargo project also contains the classic interface.
+GitHub Actions builds x64 and ARM64, checks the installers against the ZIPs,
+and publishes both formats and checksums only for the current approved PR
+merge on `main`.
 
 ## Build and test
 
@@ -68,7 +79,7 @@ Use stable Rust (MSVC), Visual Studio C++ build tools and the Windows SDK on Win
 
 ### Build the Windows installer
 
-From the repository root in PowerShell 7.3 or later, with the .NET 8 SDK or newer:
+From the repository root in PowerShell 7.3 or later, with the .NET 10 SDK:
 
 ```powershell
 .\release.ps1 -Architecture x64
@@ -76,5 +87,5 @@ From the repository root in PowerShell 7.3 or later, with the .NET 8 SDK or newe
 ```
 
 Use `arm64` in both commands for Windows on Arm. The installer script restores WiX 5.0.2
-in a temporary folder and checks the packaged executable against the ZIP before writing
+in a temporary folder and checks every installed file against the ZIP before writing
 the MSI to `dist`.

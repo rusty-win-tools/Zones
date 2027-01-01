@@ -34,12 +34,27 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleDrag);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "App.ico"));
+        Root.ActualThemeChanged += (_, _) => ThemeCaption();
+        Navigation.RegisterPropertyChangedCallback(NavigationView.IsPaneOpenProperty, (_, _) => FitHeader());
+        Navigation.RegisterPropertyChangedCallback(NavigationView.IsPaneVisibleProperty, (_, _) => FitHeader());
+        Navigation.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => FitHeader());
         AppWindow.Closing += HostClosing;
+    }
+
+    private void ThemeCaption()
+    {
+        var bar = AppWindow.TitleBar;
+        bar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
+        bar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+        bar.ButtonForegroundColor = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast
+            ? null : Root.ActualTheme == ElementTheme.Dark ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
     }
 
     private async void HostLoaded(object sender, RoutedEventArgs e)
     {
         Root.Loaded -= HostLoaded;
+        ThemeCaption();
+        FitHeader();
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         double scale = Root.XamlRoot.RasterizationScale;
         int width = Math.Min((int)(1180 * scale), area.Width - 32);
@@ -157,11 +172,36 @@ public sealed partial class MainWindow : Window
 
     private void HostResized(object sender, SizeChangedEventArgs args)
     {
+        if (Navigation == null) return;
         bool narrow = args.NewSize.Width < 978;
-        if (Navigation == null || hostNarrow == narrow) return;
-        hostNarrow = narrow;
-        hostAppearance.Fit(narrow);
-        PageArea.Margin = narrow ? new(18, 16, 18, 16) : new(28, 22, 28, 22);
+        if (hostNarrow != narrow)
+        {
+            hostNarrow = narrow;
+            hostAppearance.Fit(narrow);
+            PageArea.Margin = narrow ? new(12, 0, 12, 12) : new(20, 0, 20, 16);
+        }
+        FitHeader();
+    }
+
+    private void HostActionsResized(object sender, SizeChangedEventArgs args) => FitHeader();
+
+    private void FitHeader()
+    {
+        if (Navigation == null) return;
+        bool expanded = Navigation.IsPaneOpen && Navigation.IsPaneVisible;
+        BrandArea.Width = expanded ? Navigation.OpenPaneLength : Navigation.CompactPaneLength;
+        BrandName.Visibility = BrandChevron.Visibility = ShowIf(expanded);
+        BrandToggle.IsEnabled = Navigation.IsPaneVisible && Navigation.Visibility == Visibility.Visible;
+        PageHeading.Visibility = Navigation.Visibility;
+        ActionViewport.Visibility = Navigation.Visibility;
+        double available = Math.Max(0, Root.ActualWidth - BrandArea.Width);
+        // Keep a draggable heading and leave the system caption buttons unobstructed.
+        bool below = HeaderActions.ActualWidth > 0 && HeaderActions.ActualWidth + 380 > available;
+        Grid.SetRow(ActionViewport, below ? 1 : 0);
+        Grid.SetColumn(ActionViewport, below ? 1 : 2);
+        Grid.SetColumnSpan(ActionViewport, below ? 3 : 1);
+        ActionViewport.Margin = below ? new Thickness(hostNarrow ? 12 : 20, 0, 12, 10) : new Thickness(0, 0, 12, 0);
+        ActionViewport.MaxWidth = Math.Max(0, available - (below ? 32 : 156));
     }
 
     private async void TogglePane() => await hostAppearance.TogglePaneAsync();
@@ -184,6 +224,8 @@ public sealed partial class MainWindow : Window
     {
         int index = hostPages.Count;
         var item = new NavigationViewItem { Content = title, Icon = new FontIcon { Glyph = glyph }, Tag = index };
+        AutomationProperties.SetName(item, title);
+        ToolTipService.SetToolTip(item, index < 9 ? $"{title} (Ctrl+{index + 1})" : title);
         Navigation.MenuItems.Add(item);
         content.Visibility = Visibility.Collapsed;
         PageSurface.Children.Add(content);
@@ -207,7 +249,9 @@ public sealed partial class MainWindow : Window
         hostIndex = index;
         Navigation.SelectedItem = next.Item;
         PageHeading.Text = (string)next.Item.Content;
+        ToolTipService.SetToolTip(PageHeading, PageHeading.Text);
         HeaderActions.Content = next.Actions;
+        ActionViewport.ChangeView(0, null, null, true);
         next.Body.Visibility = Visibility.Visible;
         HostMessage.IsOpen = false;
         if (next.OnShow != null) await GuardAsync(next.OnShow);

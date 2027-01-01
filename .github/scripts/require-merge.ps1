@@ -1,5 +1,3 @@
-param([switch]$ForGitHubRelease)
-
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
@@ -22,12 +20,6 @@ $merged = @($pulls | Where-Object {
 if ($merged.Count -ne 1) { throw 'Expected an exact pull request merge into main, not a direct push.' }
 $pr = $merged[0]
 if (!$pr.user.id -or $pr.head.sha -cnotmatch '^[0-9a-f]{40}$') { throw 'Missing PR author or head commit.' }
-
-# GitHub enforces merge permissions, including PR-only admin bypass. Store approval is stricter.
-if ($ForGitHubRelease) {
-    Write-Host "Verified merge of pull request #$($pr.number) into main."
-    return
-}
 
 $pages = gh api "$api/pulls/$($pr.number)/reviews?per_page=100" --paginate --slurp | ConvertFrom-Json -NoEnumerate
 $decisions = @{}
