@@ -40,6 +40,13 @@ Compare the hash with the entry in [SHA256SUMS.txt](https://github.com/rusty-win
 
 Valid planner settings and city hours save locally in `%LOCALAPPDATA%\Rusty\Zones.WinUI\planner.json`. Appearance is stored alongside it. Exports and clipboard copies happen only on request. The bundled `chrono-tz` IANA database works offline; its version appears in Cities and exports. Dates are supported from 1970 through 2099. Governments may change future rules; update the app to refresh the database. The app does not sync calendars or look up locations online.
 
+## App updates
+
+**App updates > Check for updates** compares this copy with the latest stable release on GitHub.
+Turn on **Check automatically** for daily checks while the app is open and an in-app notice for each new version.
+Checks are optional and off by default. They request only this app's public release address, never upload
+your files or install anything. Check preferences and results are saved locally.
+
 ## Worksets and offline guide
 
 Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
