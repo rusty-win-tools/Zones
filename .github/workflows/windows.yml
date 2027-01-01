@@ -35,12 +35,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Require an approved PR merge at the tip of main for automatic releases
+      - name: Require a merged PR at the tip of main for automatic releases
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .\.github\scripts\require-merge.ps1
+        run: .\.github\scripts\require-merge.ps1 -ForGitHubRelease
       - name: Lint GitHub Actions
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - name: Compute version from release tags and commits

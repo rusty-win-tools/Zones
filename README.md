@@ -70,8 +70,7 @@ For a self-contained build, run `.\release.ps1` from the repository root.
 It checks the Rust engine, publishes the WinUI project and verifies the ZIP
 under `dist`. The root Cargo project also contains the classic interface.
 GitHub Actions builds x64 and ARM64, checks the installers against the ZIPs,
-and publishes both formats and checksums only for the current approved PR
-merge on `main`.
+and publishes both formats and checksums only for the PR merge at the tip of `main`.
 
 ## Build and test
 
