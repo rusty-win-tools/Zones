@@ -19,6 +19,7 @@ public sealed partial class MainWindow : Window
     private readonly PreviewClient bridge = new();
     private readonly WorksetsDialog worksets = new();
     private readonly WindowAppearance hostAppearance;
+    private readonly Rusty.Updates.AppUpdates appUpdates;
     private bool hostClosing, hostCheckingClose, hostCanClose, hostDialog, hostNarrow;
     private bool hostReceivingInputs;
     private Func<Task<bool>>? CanClosePreviewAsync { get; set; }
@@ -29,6 +30,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        appUpdates = new(this, HostUpdates, UpdateBanner);
         hostAppearance = new(Root, Navigation, bridge.ReadAsync<WindowPreferences>,
             message => Notify(message, InfoBarSeverity.Warning), HostTheme.Visibility == Visibility.Visible);
         ExtendsContentIntoTitleBar = true;
@@ -237,6 +239,7 @@ public sealed partial class MainWindow : Window
     {
         if (args.InvokedItemContainer is not NavigationViewItem target || hostDialog || hostClosing || hostCheckingClose) return;
         if (target.Tag is int index) GoTo(index);
+        else if (target == HostUpdates) appUpdates.Show();
         else if (target == HostTheme) hostAppearance.ShowMenu(target);
         else ShowWorksets();
     }

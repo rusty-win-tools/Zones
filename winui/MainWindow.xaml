@@ -47,14 +47,18 @@
                                     ToolTipService.ToolTip="Worksets and guide (Ctrl+Alt+J)">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE8F1;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem x:Name="HostUpdates" Content="App updates" SelectsOnInvoked="False">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE895;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem x:Name="HostTheme" Content="App theme" SelectsOnInvoked="False">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE790;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
-            <Grid x:Name="PageArea" RowDefinitions="Auto,Auto,*" Margin="20,0,20,16">
+            <Grid x:Name="PageArea" RowDefinitions="Auto,Auto,Auto,*" Margin="20,0,20,16">
                 <InfoBar x:Name="HostMessage" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
                 <InfoBar Grid.Row="1" x:Name="HostInputs" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
-                <Grid Grid.Row="2" x:Name="PageSurface" />
+                <InfoBar Grid.Row="2" x:Name="UpdateBanner" Visibility="Collapsed" IsClosable="True" Margin="0,0,0,12" />
+                <Grid Grid.Row="3" x:Name="PageSurface" />
             </Grid>
         </NavigationView>
     </Grid>
